@@ -44,6 +44,9 @@
   .auth-msg.ok{color:#5f8a5c}
   .auth-toggle{margin-top:18px;font-size:13.5px;color:var(--ink-soft);font-weight:600;text-decoration:underline;text-underline-offset:2px}
   .auth-toggle:hover{color:var(--accent)}
+  #pwset{display:none}
+  body.needpw #pwset{display:flex}
+  body.needpw #auth{display:none}
 
   /* ===== SPINE ===== */
   .spine{width:326px;flex:0 0 326px;background:var(--spine);color:var(--cream);display:flex;flex-direction:column;min-height:0}
@@ -177,6 +180,17 @@
   </div>
 </div>
 
+<div class="auth" id="pwset">
+  <div class="auth-card">
+    <h1>Notez</h1>
+    <p class="auth-sub">Welcome! Choose a password.<br>You'll use it with <b id="pwEmail"></b> to sign in.</p>
+    <input id="newPw" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
+    <input id="newPw2" type="password" placeholder="Repeat password" autocomplete="new-password">
+    <button class="auth-btn" id="pwBtn">Set password</button>
+    <div class="auth-msg" id="pwMsg"></div>
+  </div>
+</div>
+
 <div class="app" id="app">
   <aside class="spine">
     <div class="brand"><h1>Notez</h1><p>Every meeting, kept and findable.</p></div>
@@ -249,6 +263,7 @@
   /* ============ Supabase config ============ */
   var SB_URL="https://otlimezcdytsdupoxhcz.supabase.co";
   var SB_KEY="sb_publishable_EGQAMigRjx6kx4zb7l-oiA_gcrWgFEt";
+  var needPw=/type=(invite|recovery)/.test(location.hash||"");
   var sb=window.supabase.createClient(SB_URL,SB_KEY);
 
   var KEY="minutes.notes.v1", PKEY="minutes.people.v1";
@@ -485,7 +500,32 @@
   emailIn.addEventListener("keydown",function(e){if(e.key==="Enter")passIn.focus();});
   $("signOut").addEventListener("click",function(){sb.auth.signOut();});
 
+  function askPassword(user){
+    needPw=true;
+    document.body.classList.remove("authed");document.body.classList.add("needpw");
+    $("pwEmail").textContent=(user&&user.email)||"your email";
+    setTimeout(function(){$("newPw").focus();},50);
+  }
+  function setPw(){
+    var a=$("newPw").value,b=$("newPw2").value,m=$("pwMsg"),btn=$("pwBtn");
+    m.classList.remove("ok");
+    if(a.length<6){m.textContent="At least 6 characters.";return;}
+    if(a!==b){m.textContent="Passwords don't match.";return;}
+    btn.disabled=true;btn.textContent="…";
+    sb.auth.updateUser({password:a}).then(function(res){
+      btn.disabled=false;btn.textContent="Set password";
+      if(res.error){m.textContent=res.error.message;return;}
+      needPw=false;document.body.classList.remove("needpw");
+      try{history.replaceState(null,"",location.pathname);}catch(e){}
+      sb.auth.getSession().then(function(r){var s=r&&r.data&&r.data.session;if(s&&s.user)showApp(s.user);});
+    }).catch(function(e){btn.disabled=false;btn.textContent="Set password";m.textContent=(e&&e.message)||"Something went wrong.";});
+  }
+  $("pwBtn").addEventListener("click",setPw);
+  $("newPw2").addEventListener("keydown",function(e){if(e.key==="Enter")setPw();});
+  $("newPw").addEventListener("keydown",function(e){if(e.key==="Enter")$("newPw2").focus();});
+
   function showApp(user){
+    if(needPw){askPassword(user);return;}
     document.body.classList.add("authed");
     $("acctEmail").textContent=(user&&user.email)||"";
     if(appReady)return;
@@ -495,11 +535,11 @@
     syncOnLogin();
     try{sb.channel("minutes-changes").on("postgres_changes",{event:"*",schema:"public",table:"minutes_notes"},function(){scheduleRefetch();}).subscribe();}catch(e){}
   }
-  function showAuthOnly(){document.body.classList.remove("authed");}
+  function showAuthOnly(){document.body.classList.remove("authed");document.body.classList.remove("needpw");}
 
   /* boot */
   sb.auth.getSession().then(function(res){var s=res&&res.data&&res.data.session;if(s&&s.user)showApp(s.user);});
-  sb.auth.onAuthStateChange(function(evt,session){if(session&&session.user)showApp(session.user);else showAuthOnly();});
+  sb.auth.onAuthStateChange(function(evt,session){if(evt==="PASSWORD_RECOVERY")needPw=true;if(session&&session.user)showApp(session.user);else showAuthOnly();});
 })();
 </script>
 </body>
