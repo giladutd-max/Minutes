@@ -148,6 +148,17 @@
   .attach-btn:hover{border-color:var(--accent);color:var(--accent)}
   .attach-btn svg{width:16px;height:16px;stroke:currentColor;stroke-width:2}
   .hint{font-size:12px;color:var(--ink-faint);margin-left:12px}
+  .rec-btn{display:inline-flex;align-items:center;gap:8px;padding:9px 15px;margin-left:8px;border:1px dashed var(--line-strong);border-radius:10px;color:var(--ink-soft);font-size:13.5px;font-weight:600;transition:border-color .12s,color .12s,background .12s}
+  .rec-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .rec-btn .rdot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+  .rec-btn.on{border-style:solid;border-color:var(--accent);background:var(--accent);color:#fff}
+  .rec-btn.on .rdot{background:#fff;animation:rpulse 1.1s ease-in-out infinite}
+  @keyframes rpulse{50%{opacity:.25}}
+  .rec-note{display:block;font-size:12.5px;color:var(--accent);font-weight:600;margin-top:10px;min-height:16px}
+  .att audio{height:34px;max-width:240px;margin-left:auto}
+  .att-dl{font-size:12.5px;font-weight:700;color:var(--accent);padding:6px 10px;border-radius:7px;margin-left:auto}
+  .att-dl:hover{background:rgba(198,73,46,.10)}
+  .att-dl+audio{margin-left:6px}
   .canvas.dragging .sheet{outline:2px dashed var(--accent);outline-offset:10px;border-radius:6px}
   .lightbox{position:fixed;inset:0;z-index:50;background:rgba(20,14,9,.85);display:none;align-items:center;justify-content:center;padding:30px}
   .lightbox.on{display:flex}
@@ -264,7 +275,9 @@
             Attach a file
             <input type="file" id="fileInput" multiple hidden>
           </label>
+          <button class="rec-btn" id="recBtn" type="button"><span class="rdot"></span><span id="recLbl">Record meeting</span></button>
           <span class="hint">…or paste a screenshot (⌘V)</span>
+          <span class="rec-note" id="recNote"></span>
         </div>
       </div>
     </div>
@@ -360,7 +373,6 @@
   function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
   function byId(id){for(var i=0;i<notes.length;i++){if(notes[i].id===id)return notes[i];}return null;}
   function isHtml(t){return /<(br|div|p|b|u|span|font|strong|i|em)\b/i.test(t||"");}
-  function esc(t){return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
   var OK_TAGS={B:1,STRONG:1,U:1,I:1,EM:1,SPAN:1,FONT:1,BR:1,DIV:1,P:1};
   function clean(html){
     var d=document.createElement("div");d.innerHTML=html;
@@ -375,7 +387,7 @@
     return d.innerHTML;
   }
   function toHtml(t){t=t||"";return isHtml(t)?clean(t):esc(t).replace(/\n/g,"<br>");}
-  function plain(t){t=t||"";if(!isHtml(t))return t;var d=document.createElement("div");d.innerHTML=t.replace(/<br\s*\/?>/gi,"\n").replace(/<\/(div|p)>/gi,"\n");return d.textContent||"";}
+  function plain(t){t=t||"";if(!isHtml(t))return t;var d=document.createElement("div");d.innerHTML=t.replace(/<br\s*\/?>/gi,"\n").replace(/<(div|p)\b[^>]*>/gi,"\n").replace(/<\/(div|p)>/gi,"");return d.textContent||"";}
   function setBody(t){body.innerHTML=toHtml(t);}
   function titleOf(n){if(n.title&&n.title.trim())return n.title.trim();var f=plain(n.body).split("\n").find(function(l){return l.trim();});return f?f.trim():"Untitled note";}
   function fmt(ts){var d=new Date(ts);return d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})+", "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});}
@@ -460,12 +472,22 @@
         +'</div>';
     }).join("");
     attList.innerHTML=docs.map(function(f){
+      if(/^audio\//.test(f.type||""))return '<div class="att">'
+        +'<span class="att-ico"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span>'
+        +'<span class="att-info" data-open="'+f.id+'" title="Download" style="cursor:pointer"><span class="att-name" dir="auto">'+esc(f.name)+'</span><span class="att-size">'+fmtSize(f.size)+'</span></span>'
+        +'<button class="att-dl" data-open="'+f.id+'" title="Download">Download</button>'
+        +'<audio controls controlsList="nodownload" preload="metadata" data-afid="'+f.id+'"></audio>'
+        +'<button class="att-x" data-rmf="'+f.id+'" aria-label="Remove file"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>'
+        +'</div>';
       return '<div class="att" data-open="'+f.id+'" title="Download">'
         +'<span class="att-ico"><svg viewBox="0 0 24 24" fill="none" stroke-linejoin="round"><path d="M14 3v5h5"></path><path d="M14 3H6v18h12V8z"></path></svg></span>'
         +'<span class="att-info"><span class="att-name" dir="auto">'+esc(f.name)+'</span><span class="att-size">'+fmtSize(f.size)+'</span></span>'
         +'<button class="att-x" data-rmf="'+f.id+'" aria-label="Remove file"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>'
         +'</div>';
     }).join("");
+    attList.querySelectorAll("audio[data-afid]").forEach(function(a){
+      idbGet(a.getAttribute("data-afid")).then(function(rec){if(rec&&rec.blob){var u=URL.createObjectURL(rec.blob);galleryUrls.push(u);a.src=u;}else{a.remove();}}).catch(function(){});
+    });
     imgs.forEach(function(f){
       var tile=gallery.querySelector('.tile[data-view="'+f.id+'"]');
       idbGet(f.id).then(function(rec){
@@ -475,7 +497,7 @@
     });
   }
   function attachFiles(fileList){var n=byId(activeId);if(!n)return;var arr=Array.prototype.slice.call(fileList),chain=Promise.resolve();arr.forEach(function(f){var id=uid();chain=chain.then(function(){return idbPut({id:id,noteId:n.id,name:f.name,type:f.type,size:f.size,blob:f});}).then(function(){n.files.push({id:id,name:f.name,type:f.type,size:f.size});});});chain.then(function(){saveNow();renderAtt();}).catch(function(){alert("Couldn't save that file locally — it may be too large.");});}
-  function attachBlob(blob,name){var n=byId(activeId);if(!n)return;var id=uid(),nm=name||pastedName(blob.type);idbPut({id:id,noteId:n.id,name:nm,type:blob.type,size:blob.size,blob:blob}).then(function(){n.files.push({id:id,name:nm,type:blob.type,size:blob.size});saveNow();renderAtt();}).catch(function(){alert("Couldn't save that image locally.");});}
+  function attachBlob(blob,name,noteId){var n=byId(noteId||activeId);if(!n)return;var id=uid(),nm=name||pastedName(blob.type);idbPut({id:id,noteId:n.id,name:nm,type:blob.type,size:blob.size,blob:blob}).then(function(){n.files.push({id:id,name:nm,type:blob.type,size:blob.size});if(n.id===activeId){saveNow();renderAtt();}else{n.updatedAt=Date.now();saveMirror();pushNote(n);}}).catch(function(){alert("Couldn't save that file locally.");});}
   function openFile(fid,name){idbGet(fid).then(function(rec){if(!rec||!rec.blob){alert("This file was added on another device. File sync is the next step.");return;}var url=URL.createObjectURL(rec.blob);var a=document.createElement("a");a.href=url;a.download=name||rec.name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1500);}).catch(function(){alert("Couldn't open that file.");});}
   function rmFile(fid){var n=byId(activeId);if(!n)return;n.files=n.files.filter(function(f){return f.id!==fid;});saveNow();renderAtt();idbDel(fid);}
 
@@ -531,6 +553,61 @@
   canvas.addEventListener("drop",function(e){e.preventDefault();canvas.classList.remove("dragging");if(!activeId)return;if(e.dataTransfer&&e.dataTransfer.files.length)attachFiles(e.dataTransfer.files);});
   document.addEventListener("keydown",function(e){if(e.key==="Escape"&&lightbox.classList.contains("on")){closeLightbox();return;}var mod=e.metaKey||e.ctrlKey;if(mod&&(e.key==="n"||e.key==="N")){e.preventDefault();newNote();}if(mod&&(e.key==="k"||e.key==="K")){e.preventDefault();$("search").focus();}});
   document.addEventListener("visibilitychange",function(){if(!document.hidden&&appReady)scheduleRefetch();});
+
+  /* ============ recorder ============ */
+  var recBtn=$("recBtn"), recLbl=$("recLbl"), recNote=$("recNote");
+  var rec=null;
+  function recMsg(t){recNote.textContent=t||"";}
+  function two(x){return ("0"+x).slice(-2);}
+  function recTick(){if(!rec)return;var s=Math.floor((Date.now()-rec.t0)/1000);recLbl.textContent="Stop · "+(s>=3600?Math.floor(s/3600)+":":"")+two(Math.floor(s/60)%60)+":"+two(s%60);}
+  function loadLame(){if(window.lamejs||document.getElementById("lamejs"))return;var sc=document.createElement("script");sc.id="lamejs";sc.src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js";sc.onload=function(){if(recNote.textContent.indexOf("Loading")===0)recMsg("");};sc.onerror=function(){sc.remove();recMsg("Couldn't load the recorder. Check the internet connection.");};document.head.appendChild(sc);}
+  setTimeout(loadLame,1500);
+  function startRec(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){recMsg("Recording needs an up-to-date Chrome.");return;}
+    var noteId=activeId;if(!noteId)return;
+    if(!window.lamejs){recMsg("Loading recorder… click Record again in a second.");loadLame();return;}
+    var rctx=new (window.AudioContext||window.webkitAudioContext)();
+    recMsg("In the Chrome window: choose Entire Screen, turn on “Also share system audio”, then Share.");
+    navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},systemAudio:"include",selfBrowserSurface:"exclude",monitorTypeSurfaces:"include",preferCurrentTab:false}).then(function(disp){
+      return navigator.mediaDevices.getUserMedia({audio:true}).then(function(mic){return [disp,mic];},function(){return [disp,null];});
+    }).then(function(r){
+      var disp=r[0],mic=r[1];
+      var hasSys=disp.getAudioTracks().length>0;
+      if(!hasSys&&!mic){disp.getTracks().forEach(function(t){t.stop();});try{rctx.close();}catch(e){}recMsg("No sound to record: system audio wasn't shared and the microphone is blocked.");return;}
+      var ctx=rctx;rctx=null;try{ctx.resume();}catch(e){}
+      var src=ctx.createChannelMerger(1);
+      if(hasSys)ctx.createMediaStreamSource(new MediaStream(disp.getAudioTracks())).connect(src);
+      if(mic)ctx.createMediaStreamSource(mic).connect(src);
+      var proc=ctx.createScriptProcessor(4096,1,1);
+      var enc=new lamejs.Mp3Encoder(1,ctx.sampleRate,96);
+      var chunks=[];
+      proc.onaudioprocess=function(e){
+        var f=e.inputBuffer.getChannelData(0),n=f.length,i16=new Int16Array(n);
+        for(var i=0;i<n;i++){var v=f[i];v=v<-1?-1:v>1?1:v;i16[i]=v<0?v*32768:v*32767;}
+        var o=enc.encodeBuffer(i16);if(o.length)chunks.push(new Uint8Array(o));
+      };
+      src.connect(proc);proc.connect(ctx.destination);
+      var mr={state:"recording",stop:function(){
+        if(this.state==="inactive")return;this.state="inactive";
+        try{proc.disconnect();src.disconnect();}catch(e){}
+        var o=enc.flush();if(o.length)chunks.push(new Uint8Array(o));
+        [disp,mic].forEach(function(st){if(st)st.getTracks().forEach(function(t){t.stop();});});
+        try{ctx.close();}catch(e){}
+        var blob=new Blob(chunks,{type:"audio/mpeg"});
+        var d=new Date();
+        var name="Recording "+d.getFullYear()+"-"+two(d.getMonth()+1)+"-"+two(d.getDate())+" "+two(d.getHours())+"."+two(d.getMinutes())+".mp3";
+        if(blob.size)attachBlob(blob,name,noteId);
+        recMsg(blob.size?"Recording saved to this note as MP3 (on this Mac only).":"");
+      }};
+      disp.getVideoTracks().forEach(function(t){t.addEventListener("ended",function(){stopRec();});});
+      rec={mr:mr,t0:Date.now(),noteId:noteId,timer:setInterval(recTick,1000)};
+      recBtn.classList.add("on");recTick();
+      recMsg(hasSys?(mic?"Recording the meeting and your mic.":"Recording the meeting (your mic is blocked, so not your voice)."):"System audio wasn't shared, so only your mic is recorded. Stop and try again to include the others.");
+    }).catch(function(e){try{rctx&&rctx.close();}catch(x){}recMsg(e&&e.name==="NotAllowedError"?"Recording cancelled.":"Couldn't start recording: "+((e&&e.message)||e));});
+  }
+  function stopRec(){if(!rec)return;var r=rec;rec=null;clearInterval(r.timer);recBtn.classList.remove("on");recLbl.textContent="Record meeting";try{if(r.mr.state!=="inactive")r.mr.stop();}catch(e){}}
+  recBtn.addEventListener("click",function(){if(rec)stopRec();else startRec();});
+  window.addEventListener("beforeunload",function(e){if(rec){e.preventDefault();e.returnValue="";}});
 
   /* ============ auth ============ */
   var mode="signin";
