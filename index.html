@@ -114,7 +114,16 @@
   .drop-item:hover,.drop-item.hl{background:rgba(198,73,46,.10);color:var(--accent)}
   .rule{height:1px;background:var(--paper-line);margin:16px 0 22px}
   .body{width:100%;border:none;background:transparent;outline:none;resize:none;font-family:var(--serif);font-weight:400;font-size:19px;line-height:1.75;color:var(--ink);padding:0;min-height:44vh}
-  .body::placeholder{color:var(--ink-faint)}
+  .body{min-height:44vh;white-space:pre-wrap;word-wrap:break-word}
+  .body:empty:before{content:attr(data-placeholder);color:var(--ink-faint);pointer-events:none}
+  .body b,.body strong{font-weight:700}
+  .fmt{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:-8px 0 14px;padding:6px 0;background:var(--paper)}
+  .fmt button{height:30px;min-width:30px;padding:0 8px;border-radius:7px;color:var(--ink-soft);font-size:14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+  .fmt button:hover{background:rgba(198,73,46,.08);color:var(--ink)}
+  .fmt button.on{background:rgba(198,73,46,.14);color:var(--accent)}
+  .fmt .sep{width:1px;height:18px;background:var(--paper-line);margin:0 6px}
+  .fmt .sw{min-width:0;width:22px;height:22px;padding:0;border-radius:50%;border:2px solid var(--paper);box-shadow:0 0 0 1px var(--line-strong)}
+  .fmt .sw:hover{box-shadow:0 0 0 2px var(--ink-faint);background:none}
   .att-wrap{margin-top:32px}
   .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-bottom:12px}
   .tile{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--paper-line);background:var(--paper-line);cursor:pointer}
@@ -232,7 +241,21 @@
           </div>
         </div>
         <div class="rule"></div>
-        <textarea class="body" id="body" placeholder="What was said…" dir="auto"></textarea>
+        <div class="fmt" id="fmt">
+          <button data-cmd="bold" title="Bold (⌘B)"><b>B</b></button>
+          <button data-cmd="underline" title="Underline (⌘U)"><u>U</u></button>
+          <span class="sep"></span>
+          <button data-size="2" title="Small text" style="font-size:12px">A</button>
+          <button data-size="3" title="Normal text" style="font-size:15px">A</button>
+          <button data-size="5" title="Big text" style="font-size:19px">A</button>
+          <span class="sep"></span>
+          <button class="sw" data-color="#231E18" title="Black" style="background:#231E18"></button>
+          <button class="sw" data-color="#C6492E" title="Red" style="background:#C6492E"></button>
+          <button class="sw" data-color="#2F6FB0" title="Blue" style="background:#2F6FB0"></button>
+          <button class="sw" data-color="#3F8A4E" title="Green" style="background:#3F8A4E"></button>
+          <button class="sw" data-color="#D99A1E" title="Orange" style="background:#D99A1E"></button>
+        </div>
+        <div class="body" id="body" contenteditable="true" data-placeholder="What was said…" dir="auto"></div>
         <div class="att-wrap">
           <div class="gallery" id="gallery"></div>
           <div class="att-list" id="attList"></div>
@@ -328,7 +351,7 @@
       var n=byId(activeId);
       if(n){
         var inEditor=document.activeElement&&(document.activeElement===headline||document.activeElement===body||document.activeElement===whoIn);
-        if(!inEditor){headline.value=n.title||"";body.value=n.body||"";grow(headline);renderChips();renderAtt();}
+        if(!inEditor){headline.value=n.title||"";setBody(n.body);grow(headline);renderChips();renderAtt();}
       }
     }).catch(function(){});
   }
@@ -336,7 +359,25 @@
   /* ============ helpers ============ */
   function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
   function byId(id){for(var i=0;i<notes.length;i++){if(notes[i].id===id)return notes[i];}return null;}
-  function titleOf(n){if(n.title&&n.title.trim())return n.title.trim();var f=(n.body||"").split("\n").find(function(l){return l.trim();});return f?f.trim():"Untitled note";}
+  function isHtml(t){return /<(br|div|p|b|u|span|font|strong|i|em)\b/i.test(t||"");}
+  function esc(t){return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  var OK_TAGS={B:1,STRONG:1,U:1,I:1,EM:1,SPAN:1,FONT:1,BR:1,DIV:1,P:1};
+  function clean(html){
+    var d=document.createElement("div");d.innerHTML=html;
+    (function walk(el){Array.prototype.slice.call(el.childNodes).forEach(function(c){
+      if(c.nodeType===1){
+        if(!OK_TAGS[c.tagName]){if(/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED)$/.test(c.tagName)){c.remove();return;}walk(c);while(c.firstChild)el.insertBefore(c.firstChild,c);c.remove();return;}
+        Array.prototype.slice.call(c.attributes).forEach(function(a){if(["style","color","size"].indexOf(a.name)<0)c.removeAttribute(a.name);});
+        if(c.getAttribute("style")&&/url\(|expression/i.test(c.getAttribute("style")))c.removeAttribute("style");
+        walk(c);
+      }else if(c.nodeType!==3){c.remove();}
+    });})(d);
+    return d.innerHTML;
+  }
+  function toHtml(t){t=t||"";return isHtml(t)?clean(t):esc(t).replace(/\n/g,"<br>");}
+  function plain(t){t=t||"";if(!isHtml(t))return t;var d=document.createElement("div");d.innerHTML=t.replace(/<br\s*\/?>/gi,"\n").replace(/<\/(div|p)>/gi,"\n");return d.textContent||"";}
+  function setBody(t){body.innerHTML=toHtml(t);}
+  function titleOf(n){if(n.title&&n.title.trim())return n.title.trim();var f=plain(n.body).split("\n").find(function(l){return l.trim();});return f?f.trim():"Untitled note";}
   function fmt(ts){var d=new Date(ts);return d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})+", "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});}
   function sod(ts){var d=new Date(ts);d.setHours(0,0,0,0);return d.getTime();}
   function grp(ts){var diff=Math.round((sod(Date.now())-sod(ts))/86400000);if(diff<=0)return"Today";if(diff===1)return"Yesterday";if(diff<7)return"Earlier this week";if(diff<31)return"This month";return"Older";}
@@ -356,12 +397,12 @@
   /* ============ list ============ */
   function renderList(){
     var q=query.trim().toLowerCase();
-    var arr=notes.filter(function(n){if(!q)return true;return (titleOf(n)+" "+(n.body||"")+" "+((n.attendees||[]).join(" "))).toLowerCase().indexOf(q)>-1;}).sort(function(a,b){return b.updatedAt-a.updatedAt;});
+    var arr=notes.filter(function(n){if(!q)return true;return (titleOf(n)+" "+plain(n.body)+" "+((n.attendees||[]).join(" "))).toLowerCase().indexOf(q)>-1;}).sort(function(a,b){return b.updatedAt-a.updatedAt;});
     if(!arr.length){list.innerHTML='<div style="padding:24px 12px;color:var(--cream-faint);font-size:13px;text-align:center">'+(q?"No matches.":"No notes yet.")+'</div>';return;}
     var html="",last=null;
     arr.forEach(function(n){
       var g=grp(n.updatedAt);if(g!==last){html+='<div class="grp">'+g+'</div>';last=g;}
-      var snip=(n.body||"").replace(/\n/g," ").trim();
+      var snip=plain(n.body).replace(/\n/g," ").trim();
       var whoStr=(n.attendees||[]).join(", ");
       var meta=fmt(n.updatedAt)
         +(whoStr?' <span class="dot">·</span> <span class="r-who">'+esc(whoStr)+'</span>':"")
@@ -383,7 +424,7 @@
     activeId=id;var n=byId(id);
     if(!n){showCanvas(false);renderList();return;}
     showCanvas(true);app.classList.add("editing");
-    headline.value=n.title||"";body.value=n.body||"";whoIn.value="";hideDrop();
+    headline.value=n.title||"";setBody(n.body);whoIn.value="";hideDrop();
     dateEl.textContent=fmt(n.createdAt);
     grow(headline);renderChips();renderAtt();tickSaved();renderList();
   }
@@ -450,7 +491,21 @@
   list.addEventListener("click",function(e){var d=e.target.closest("[data-del]");if(d){e.stopPropagation();del(d.getAttribute("data-del"));return;}var r=e.target.closest(".row");if(r)open(r.getAttribute("data-id"));});
   headline.addEventListener("input",function(){var n=byId(activeId);if(!n)return;n.title=headline.value;grow(headline);touch();});
   headline.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();whoIn.focus();}});
-  body.addEventListener("input",function(){var n=byId(activeId);if(!n)return;n.body=body.value;touch();});
+  body.addEventListener("input",function(){var n=byId(activeId);if(!n)return;n.body=body.textContent.trim()?body.innerHTML:"";touch();});
+  try{document.execCommand("styleWithCSS",false,true);}catch(e){}
+  body.addEventListener("paste",function(e){var cd=e.clipboardData;if(!cd)return;var t=cd.getData("text/plain");if(t&&t.trim()){e.preventDefault();document.execCommand("insertText",false,t);}});
+  var fmtBar=$("fmt");
+  fmtBar.addEventListener("mousedown",function(e){e.preventDefault();});
+  fmtBar.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    if(document.activeElement!==body)body.focus();
+    if(b.dataset.cmd)document.execCommand(b.dataset.cmd,false,null);
+    else if(b.dataset.size)document.execCommand("fontSize",false,b.dataset.size);
+    else if(b.dataset.color)document.execCommand("foreColor",false,b.dataset.color);
+    body.dispatchEvent(new Event("input"));updFmt();
+  });
+  function updFmt(){["bold","underline"].forEach(function(c){var b=fmtBar.querySelector('[data-cmd="'+c+'"]');try{b.classList.toggle("on",document.queryCommandState(c));}catch(e){}});}
+  document.addEventListener("selectionchange",function(){if(document.activeElement===body)updFmt();});
   whoIn.addEventListener("input",showDrop);
   whoIn.addEventListener("focus",showDrop);
   whoIn.addEventListener("blur",function(){setTimeout(hideDrop,150);});
