@@ -567,8 +567,8 @@
     var noteId=activeId;if(!noteId)return;
     if(!window.lamejs){recMsg("Loading recorder… click Record again in a second.");loadLame();return;}
     var rctx=new (window.AudioContext||window.webkitAudioContext)();
-    recMsg("In the Chrome window: choose Entire Screen, turn on “Also share system audio”, then Share.");
-    navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},systemAudio:"include",selfBrowserSurface:"exclude",monitorTypeSurfaces:"include",preferCurrentTab:false}).then(function(disp){
+    recMsg("Click your screen, then Share. (Make sure “Also share system audio” is on.)");
+    navigator.mediaDevices.getDisplayMedia({video:{displaySurface:"monitor"},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},systemAudio:"include",windowAudio:"system",selfBrowserSurface:"exclude",monitorTypeSurfaces:"include",surfaceSwitching:"exclude",preferCurrentTab:false}).then(function(disp){
       return navigator.mediaDevices.getUserMedia({audio:true}).then(function(mic){return [disp,mic];},function(){return [disp,null];});
     }).then(function(r){
       var disp=r[0],mic=r[1];
